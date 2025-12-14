@@ -1,0 +1,10 @@
+{
+    "root": "./experiments/base-training",
+    "width": 512,
+    "experiment": "base-training",
+    "data": "./data/fire_qps.pth",
+    "steps": 100,
+    "validate_freq": 10,
+    "device": "cpu",
+    "resume_epoch":0
+  }

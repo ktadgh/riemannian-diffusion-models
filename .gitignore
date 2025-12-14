@@ -1,0 +1,6 @@
+.ipynb_checkpoints/
+# Ignore virtual environment
+myenv/
+
+# Ignore video file
+simulation_evolution.mp4
