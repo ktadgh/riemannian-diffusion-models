@@ -22,6 +22,49 @@ class GaussianFourierProjection(nn.Module):
         return pr
 
 
+import torch
+import torch.nn as nn
+import torch.optim as optim
+
+class SigmoidFlowNetwork(nn.Module):
+    def __init__(self, input_dim=1, hidden_dim=64, num_layers=3, T=10):
+        super(SigmoidFlowNetwork, self).__init__()
+        
+        # List to hold layers
+        layers = []
+        layers.append(nn.Linear(input_dim, hidden_dim))
+
+        # Create hidden layers
+        for _ in range(num_layers-1):
+            layers.append(nn.Linear(hidden_dim, hidden_dim))
+            layers.append(nn.Sigmoid())
+        
+        # Create the final output layer
+        layers.append(nn.Linear(hidden_dim, input_dim))
+        
+        # Stack layers into a sequential module
+        self.network = nn.Sequential(*layers)
+        
+        self.final = nn.Sigmoid()
+        # Scaling flow factor to map output to [0, T]
+        self.T = 1.0
+        self.alpha = nn.Parameter(torch.tensor([1.0]))
+
+    def forward(self, u):
+        """
+        Apply the sigmoid flow transformation to the uniform input u.
+        u: input sample from a uniform distribution [0, 1]
+        Returns: transformed sample s mapped to the range [0, T]
+        """
+        # Apply deep sigmoid flow
+        try:
+            y = self.network(u)
+        except:
+            raise ValueError(u.shape,u.dtype, self.network)
+        # Scale to the desired range [0, T]
+        s = (self.final(self.alpha)* u + (1-self.final(self.alpha)) * self.final(y)) * self.T
+        return s
+
 class ScoreNet(nn.Module):
     """A deeper time-dependent score-based model for manifold-constrained diffusion."""
 
@@ -43,8 +86,10 @@ class ScoreNet(nn.Module):
         self.layers.append(self.sin_act)
         self.layers.append(nn.Linear(embed_dim,3))
 
+        self.importance_sampler = SigmoidFlowNetwork()
 
     def forward(self, x, t):
+
         # Ensure the input tensor is 2D
         if x.ndim == 1:
             x = x.unsqueeze(0)
@@ -102,5 +147,5 @@ class ScoreNet(nn.Module):
         score = score.squeeze(1)
 
         loss = (1 / 2) * torch.linalg.vector_norm(score, dim=-1) ** 2 + div
-
-        return loss.mean()
+        loss2= loss*2
+        return loss.mean(), loss2.mean()

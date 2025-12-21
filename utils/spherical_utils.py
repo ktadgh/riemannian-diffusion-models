@@ -426,16 +426,17 @@ def create_video_and_plot(sim_qps, sim_xps, random_t, run):
     """
     creates a video of the forward noising process and a simple 1d scatter plot
     """
+    for i in range(3):
+        # Create scatter plot and log to WandB
+        fig, ax = plt.subplots(figsize=(10, 6))
 
-    # Create scatter plot and log to WandB
-    fig, ax = plt.subplots(figsize=(10, 6))
-    ax.scatter(random_t.squeeze().cpu(), sim_xps[:, 0].detach().cpu(), alpha=0.1)
-    ax.set_xlabel("random_t")
-    ax.set_ylabel("sim_xp")
-    ax.set_title("Scatterplot of sim_xp vs random_t")
+        ax.scatter(random_t.squeeze().cpu(), sim_xps[:, i].detach().cpu(), alpha=0.1)
+        ax.set_xlabel("random_t")
+        ax.set_ylabel("sim_xp")
+        ax.set_title(f"Scatterplot of {'xyz'[i]} vs random_t")
 
-    run.track(aim.Image(fig), name="scatter_plot")
-    plt.close(fig)
+        run.track(aim.Image(fig), name=f"scatter_plot_{'xyz'[i]}")
+        plt.close(fig)
 
     # NEW: Create video from sim_qps evolution
     print("Creating video from simulation evolution...")

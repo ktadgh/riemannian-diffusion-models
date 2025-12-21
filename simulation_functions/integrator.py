@@ -13,6 +13,10 @@ class SDEIntegrator:
         self.sde = sde
 
 
+
+    def timescale(self, t):
+        return 4* t **4
+    
     def divergence(self, x, create_graph=False):
         projector = self.manifold.projectorsq(create_graph=create_graph)
 
@@ -21,9 +25,9 @@ class SDEIntegrator:
         return J.sum(dim=2)
 
 
-    def forward_strat_heun_step(self,x, dt):
+    def forward_strat_heun_step(self,x, dt,t):
         # Euler step (predictor)
-        dB_t = torch.randn_like(x) * torch.sqrt(torch.tensor(dt*0.33))
+        dB_t = torch.randn_like(x) * torch.sqrt(torch.tensor(dt*self.timescale(t)))
         x_t1_pred = x + self.manifold.project(x,dB_t)
 
         # Corrector step
@@ -35,7 +39,7 @@ class SDEIntegrator:
 
 
     def reverse_strat_heun_step(self,score_fn, x, dt,t):
-        dB_t = torch.randn_like(x) * torch.sqrt(torch.tensor(dt*0.33))
+        dB_t = torch.randn_like(x) * torch.sqrt(torch.tensor(dt*self.timescale(t)))
 
         score_x = score_fn(x, t)  
         
@@ -52,20 +56,21 @@ class SDEIntegrator:
     
 
     def forward_integrator(self,x, steps=100):
-        dt = (1.0/steps)*0.33
+        dt = (1.0/steps)
         xs = []
         xs.append(x)
-        for _ in range(steps):
-            x=self.forward_strat_heun_step(x, dt)
+        for step in range(steps):
+            t = step*dt
+            x=self.forward_strat_heun_step(x, dt,t)
             xs.append(x)
         xs = torch.stack(xs, dim =1)
         return xs
     
 
     def reverse_integrator(self,score_fn,x, steps=100):
-        dt = (1.0/steps)*0.33
+        dt = torch.tensor(1.0/steps)
         for step in range(steps):
-            t = step*dt
+            t = 1.0 - step*dt
             x=self.reverse_strat_heun_step(score_fn,x, dt,t)
         return x
     
@@ -75,10 +80,12 @@ class ODEIntegrator:
         self.manifold = manifold
         self.sde = sde
 
+    def timescale(self, t):
+        return 4* t **4
 
     def dxdt(self,x,t,score_fn):
         dx = 0.5 * self.manifold.project(x, score_fn(x,t))
-        return dx*0.33
+        return dx
 
 
     def dxdt_div(self, t, z, score_fn):
@@ -87,26 +94,26 @@ class ODEIntegrator:
         z is the concatenation of [x(t), log_prob(t)].
 
         Parameters:
-        - t: time
+        - t: time (in reversal)
         - z: concatenated vector of [x(t), log_prob(t)]
         - score_fn: score function (e.g., gradient of log-probability)
         """
         x_t = z[...,:-1]
-        
+        t1 = 1.0 - t
         def dxdt_for_div(x):
-            return self.dxdt(x,t,score_fn)
+            return self.dxdt(x,t1,score_fn)
         
         divergence, output = self.manifold.manifold_divergence(dxdt_for_div,x_t)  # Divergence at x(t)
         dz = torch.cat([output, -divergence.unsqueeze(-1)], dim=-1)
-        return dz
+        return self.timescale(t1)*dz
 
 
     def reverse_integrator(self, score_fn, x, steps=100):
         """
         Integrates the ODE system that includes both state evolution and log-probability evolution.
         """
-        t0, tf = 1.0, 0.0
-        t_span = torch.linspace(t0, tf, 100)
+        t0, tf = 0.0, 1.0
+        t_span = torch.linspace(t0, tf, steps)
 
         initial_state = torch.cat([x, torch.log(torch.tensor(4 * torch.pi)).unsqueeze(-1).unsqueeze(-1).broadcast_to(x.shape[0],1)], dim = -1)  # [x0, log_prob0]
         
